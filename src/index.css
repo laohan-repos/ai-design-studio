@@ -4,17 +4,19 @@
 
 @layer base {
   :root {
-    --background: 220 33% 98%; --foreground: 222 32% 13%;
-    --card: 0 0% 100%; --card-foreground: 222 32% 13%;
-    --primary: 262 78% 58%; --primary-foreground: 0 0% 100%;
-    --secondary: 220 25% 95%; --secondary-foreground: 222 24% 22%;
-    --muted: 220 24% 96%; --muted-foreground: 220 10% 44%;
-    --accent: 258 65% 95%; --accent-foreground: 262 65% 42%;
+    --background: 240 11% 98%; --foreground: 240 5% 12%;
+    --card: 0 0% 100%; --card-foreground: 240 5% 12%;
+    --primary: 211 100% 48%; --primary-foreground: 0 0% 100%;
+    --secondary: 240 11% 94%; --secondary-foreground: 222 24% 22%;
+    --muted: 220 24% 96%; --muted-foreground: 225 6% 43%;
+    --accent: 211 100% 95%; --accent-foreground: 212 95% 40%;
     --destructive: 0 70% 52%; --destructive-foreground: 0 0% 100%;
-    --border: 220 18% 88%; --input: 220 18% 84%; --ring: 262 78% 58%; --radius: .75rem;
+    --border: 220 10% 88%; --input: 220 9% 84%; --ring: 211 100% 48%; --radius: .58rem;
+    --traffic-space: 0px;
+    color-scheme: light;
   }
   * { @apply border-border; }
-  body { @apply bg-background text-foreground antialiased; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body { @apply bg-background text-foreground antialiased; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif; font-size: 13px; }
 }
 
 html, body, #root { height: 100%; overflow: hidden; }
@@ -23,4 +25,16 @@ html, body, #root { height: 100%; overflow: hidden; }
 .checkerboard { background-color: #f8fafc; background-image: linear-gradient(45deg,#eef0f4 25%,transparent 25%),linear-gradient(-45deg,#eef0f4 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#eef0f4 75%),linear-gradient(-45deg,transparent 75%,#eef0f4 75%); background-size: 20px 20px; background-position: 0 0,0 10px,10px -10px,-10px 0; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 999px; }
-.setting-select { @apply h-10 w-full rounded-md border bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-ring; }
+html[data-platform="darwin"] { --traffic-space: 82px; }
+::selection { background: #c6e2ff; }
+button, input, textarea, select { -webkit-app-region: no-drag; }
+button { user-select: none; }
+button:focus-visible, summary:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+input, select, textarea { accent-color: hsl(var(--primary)); }
+.lucide { flex: none; stroke-width: 1.8; }
+.setting-select {
+  @apply h-9 w-full rounded-md border border-input bg-white px-2.5 text-[13px] outline-none focus:border-blue-500 focus:ring-[3px] focus:ring-blue-500/20;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::after, *::before { transition-duration: 0s !important; animation-duration: .01ms !important; }
+}

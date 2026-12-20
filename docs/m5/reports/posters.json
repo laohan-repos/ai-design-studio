@@ -1,0 +1,68 @@
+{
+  "host": "darwin",
+  "arch": "arm64",
+  "exports": [
+    {
+      "key": "A",
+      "width": 1080,
+      "height": 1080,
+      "revision": 2,
+      "sha256": "2030349d376180302ca9f79255a1096db1d460932f0d602122a5705e58f9712a"
+    },
+    {
+      "key": "B-initial",
+      "width": 1080,
+      "height": 1080,
+      "revision": 2,
+      "sha256": "70e56e578de8e36d145079c09d23a35286ccacc81bb0d6af409b686efd929ab2"
+    },
+    {
+      "key": "C",
+      "width": 1080,
+      "height": 1080,
+      "revision": 2,
+      "sha256": "ee2f6c8e4374eb65b48da6003991565e1684732a5247532e49b352fa0bc6fc90"
+    },
+    {
+      "key": "B",
+      "width": 1080,
+      "height": 1080,
+      "revision": 8,
+      "sha256": "53369ebc1e302d6c4d4d826b343a744ff9534906039e9b7e53a8a037ad58f596"
+    },
+    {
+      "key": "D",
+      "width": 1080,
+      "height": 1620,
+      "revision": 2,
+      "sha256": "ef059dc5fcfe3a174df71f5a19037f3bb9187b6631f4f73f6933aa3f4348cb8f"
+    }
+  ],
+  "history": [
+    "ai",
+    "ai",
+    "ai",
+    "user",
+    "user",
+    "ai"
+  ],
+  "subject": [
+    {
+      "x": 124,
+      "y": 296
+    },
+    {
+      "x": 145,
+      "y": 310
+    }
+  ],
+  "price": [
+    "¥1,699",
+    "¥1,499"
+  ],
+  "titleY": [
+    146,
+    126
+  ],
+  "reopenedIdentical": true
+}

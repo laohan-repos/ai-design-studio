@@ -1,0 +1,72 @@
+.design-workbench .editor-actions .design-candidates-trigger {
+  position: relative;
+  padding-inline: 8px;
+  border-radius: 8px;
+}
+.design-candidates-trigger[data-active=true] { color: #6634b3; background: #efe9fd; }
+.design-candidates-trigger[data-active=true]:hover { background: #e7dcfc; }
+.design-candidates-trigger b {
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: #6b39bc;
+  color: #fff;
+  font-size: 11px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.settings-sheet:has(.candidate-picker) { width: min(900px, 100vw - 24px); }
+.candidate-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 20px 0;
+}
+.candidate-picker .setting-select { min-width: 0; flex: 1; }
+.candidate-picker span { font-size: 12px; color: #676770; white-space: nowrap; }
+.candidate-empty { padding: 32px 20px 38px; text-align: center; }
+.candidate-empty svg { margin: auto; color: #6b39bc; }
+.candidate-empty h3 { margin-block: 12px 6px; font-size: 15px; font-weight: 600; }
+.candidate-empty p { max-width: 310px; margin: auto; line-height: 1.6; color: #676770; }
+.candidate-content { padding-bottom: 12px; }
+.candidate-guidance { padding: 0 20px 14px; color: #676770; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.candidate-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.candidate-comparison figure {
+  border: 1px solid #00000016;
+  border-radius: 11px;
+  overflow: hidden;
+  background: #fff;
+}
+.candidate-comparison figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  font-weight: 600;
+  border-bottom: 1px solid #00000012;
+}
+.candidate-comparison figure:last-child figcaption { color: #6634b3; }
+.candidate-comparison figcaption span { font-size: 11px; color: #686870; font-weight: 400; }
+.candidate-comparison img { display: block; object-fit: contain; width: 100%; height: clamp(130px, 100dvh - 315px, 420px); }
+.candidate-footer button { flex: none; }
+@media (max-width: 1120px) {
+  .design-candidates-trigger span { display: none; }
+  .design-candidates-trigger b { position: absolute; top: -4px; right: -5px; padding-inline: 4px; font-size: 10px; line-height: 12px; }
+}
+@media (max-width: 540px) {
+  .candidate-comparison { gap: 8px; }
+  .candidate-comparison figcaption { padding: 6px 10px; flex-wrap: wrap; }
+  .candidate-picker { padding: 12px 12px 0; }
+  .candidate-footer button[aria-label="丢弃备选"] span { display: none; }
+  .candidate-guidance { padding: 0 12px 10px; }
+}
+@media (max-width: 540px) and (min-height: 600px) {
+  .candidate-comparison { grid-template-columns: minmax(0, 1fr); }
+  .candidate-comparison img { height: min(50dvh - 175px, 260px); }
+}
+@media (max-width: 420px) and (max-height: 599px) {
+  .candidate-comparison figcaption { flex-direction: column; align-items: start; }
+}

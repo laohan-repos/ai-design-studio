@@ -1,0 +1,22 @@
+{
+  "baseline": {
+    "file": "Chutu-1.0.0-win-x64-setup.exe",
+    "sha256": "c6a709c00c9339dae51391ece673c1c6870980b5ec173dc2f3a031421c5bf07d",
+    "version": "1.0.0",
+    "runtime": "33.4.11",
+    "arch": "x64",
+    "canvas": "1.1.1",
+    "nativeSha256": "bb9a25c7056e453fb0cad9beca8fe0e6c3d76c18fe26efc456c0fd2c78a5d410"
+  },
+  "candidate": {
+    "file": "Chutu-1.1.0-rc.1-win-x64-setup.exe",
+    "sha256": "856d45f4f83749438f3bdc428567f09afdb8fc7598286c4ec26f1963ee947ebc",
+    "version": "1.1.0-rc.1",
+    "runtime": "44.8.0",
+    "arch": "x64",
+    "canvas": "1.1.1",
+    "nativeSha256": "bb9a25c7056e453fb0cad9beca8fe0e6c3d76c18fe26efc456c0fd2c78a5d410"
+  },
+  "checkedPayloadFiles": 8743,
+  "windowsExecution": false
+}

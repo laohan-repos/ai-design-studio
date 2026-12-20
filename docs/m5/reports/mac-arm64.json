@@ -1,0 +1,69 @@
+{
+  "host": "27.3",
+  "cpu": "arm64",
+  "architecture": "arm64",
+  "sourceSHA256": "ff86fe4b0947765ec9fbba5e576528719f7b80b79f6c5bf63b26549161ec4da1",
+  "releaseSHA256": "fbf963279dd1954efb5c8a42071df526c972c47293a572e52edfbdbdd7119f7a",
+  "candidateSHA256": "c57496fab492f24e55e35e9a00517cc30e48d1514f98bbfd523af12f12db41f0",
+  "launches": [
+    {
+      "profile": "upgrade",
+      "version": "1.0.0",
+      "arch": "arm64",
+      "runtime": "33.4.11",
+      "squareSHA256": "c1f31614721f1ddfbc615cb1b25392f4b5816dfd648aed91d1f598dd0a3932e8"
+    },
+    {
+      "profile": "upgrade",
+      "version": "1.1.0-rc.1",
+      "arch": "arm64",
+      "runtime": "44.8.0",
+      "designId": "design:b8c1e620-23fc-43e1-9f55-7743a76ff552",
+      "versions": [
+        2,
+        1
+      ],
+      "basePrice": "¥ 1699",
+      "newPrice": "¥ 1599",
+      "queuePaused": true,
+      "squareSHA256": "c1f31614721f1ddfbc615cb1b25392f4b5816dfd648aed91d1f598dd0a3932e8",
+      "portraitSHA256": "842d6dd68c14e862ed1a63f369738141ddb2a5db9a6c86e158531553d24eb689"
+    },
+    {
+      "profile": "upgrade",
+      "version": "1.1.0-rc.1",
+      "arch": "arm64",
+      "runtime": "44.8.0",
+      "designId": "design:b8c1e620-23fc-43e1-9f55-7743a76ff552",
+      "versions": [
+        2,
+        1
+      ],
+      "basePrice": "¥ 1699",
+      "newPrice": "¥ 1599",
+      "queuePaused": true,
+      "squareSHA256": "c1f31614721f1ddfbc615cb1b25392f4b5816dfd648aed91d1f598dd0a3932e8",
+      "portraitSHA256": "842d6dd68c14e862ed1a63f369738141ddb2a5db9a6c86e158531553d24eb689"
+    },
+    {
+      "profile": "fresh",
+      "version": "1.1.0-rc.1",
+      "arch": "arm64",
+      "runtime": "44.8.0",
+      "squareSHA256": "c1f31614721f1ddfbc615cb1b25392f4b5816dfd648aed91d1f598dd0a3932e8"
+    }
+  ],
+  "baselinePngIdentical": true,
+  "verified": [
+    "dmg",
+    "codesign",
+    "oldLibrary",
+    "schema0to4",
+    "originalBackup",
+    "sourceBytes",
+    "freshInstall",
+    "restart",
+    "squarePNG",
+    "portraitPNG"
+  ]
+}

@@ -1,0 +1,368 @@
+.image-workbench {
+  --editor-dock-width: 328px;
+  --editor-line: rgb(60 60 67 / 13%);
+  --editor-secondary: #686870;
+  --editor-active: #0066ce;
+  --editor-selected: #e2efff;
+  --editor-background: #f7f7f9;
+  color-scheme: light;
+  @apply fixed inset-0 z-50 flex flex-col overflow-hidden bg-white text-foreground;
+}
+.image-workbench button:focus-visible, .image-workbench select:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}
+.image-workbench svg.lucide { stroke-width: 1.8; }
+.editor-titlebar {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 34vw) 1fr;
+  align-items: center;
+  min-height: 56px;
+  flex-shrink: 0;
+  gap: 10px;
+  border-bottom: 1px solid var(--editor-line);
+  background: #fbfbfc;
+}
+.editor-navigation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: max(12px, var(--traffic-space, 0px));
+}
+.editor-titlebar .editor-back {
+  height: 32px;
+  padding: 0 9px 0 5px;
+  gap: 3px;
+  font-size: 13px;
+}
+.editor-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.editor-history-actions::before {
+  content: '';
+  height: 18px;
+  border-left: 1px solid var(--editor-line);
+  margin-right: 8px;
+}
+.editor-history-actions button { width: 32px; height: 32px; }
+.editor-navigation .design-copy { padding-inline: 8px; }
+.editor-navigation .design-takeover { padding-inline: 8px; }
+.editor-navigation .design-takeover[aria-pressed=true] { background: var(--editor-selected); color: var(--editor-active); }
+@media (max-width: 1350px) {
+  .editor-navigation .design-takeover span { display: none; }
+}
+@media (max-width: 1160px) {
+  .editor-navigation .design-copy span { display: none; }
+}
+.editor-history-actions button[aria-pressed="true"],
+.editor-tool-options > button[aria-pressed="true"],
+.editor-controls button[aria-pressed="true"] {
+  background-color: var(--editor-selected);
+  color: var(--editor-active);
+  border-color: transparent;
+}
+.editor-title { min-width: 0; text-align: center; }
+.editor-title h1 { @apply truncate text-sm font-semibold; }
+.editor-title-detail {
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--editor-secondary);
+}
+.editor-title-detail > :not(:empty) + :not(:empty)::before { content: '·'; padding: 0 5px; }
+.editor-actions {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 7px;
+  padding-right: 16px;
+}
+.editor-actions select, .editor-tool-options select {
+  height: 30px;
+  background-color: #fff;
+  border: 1px solid var(--editor-line);
+  border-radius: 7px;
+  box-shadow: 0 1px 2px #0000000a;
+  font-size: 12px;
+  padding: 0 7px;
+}
+.editor-actions button { height: 30px; gap: 6px; padding: 0 11px; font-size: 12px; }
+
+/* The tool rail collapses to compact groups before it becomes a horizontal toolbar. */
+.editor-workspace { @apply flex min-h-0 flex-1; }
+.editor-tools {
+  flex: 0 0 152px;
+  padding: 18px 10px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-right: 1px solid var(--editor-line);
+  background: #f4f4f6;
+}
+.editor-tool-group + .editor-tool-group { margin-top: 22px; }
+.editor-tool-heading {
+  margin: 0 11px 6px;
+  font-size: 11px;
+  color: var(--editor-secondary);
+  font-weight: 600;
+}
+.editor-tools button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 3px;
+  padding: 0 11px;
+  white-space: nowrap;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #35353b;
+}
+.editor-tool-short { display: none; }
+.editor-tools button svg { color: #5e6069; }
+.editor-tools button:hover:not(:disabled) { background-color: #0000000a; }
+.editor-tools button[aria-pressed="true"], .editor-tools button[aria-pressed="true"]:hover:not(:disabled) {
+  background-color: #007aff;
+  color: #fff;
+  font-weight: 500;
+}
+.editor-tools button[aria-pressed="true"] svg { color: currentColor; }
+.editor-tools button:disabled { opacity: .5; }
+
+/* Tool-specific options sit directly over the artwork. */
+.editor-surface, .editor-document { @apply flex h-full min-h-0 min-w-0; }
+.editor-document { flex: 1; }
+.editor-stage {
+  @apply relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
+  background: #ebebee;
+  container-type: inline-size;
+}
+.editor-tool-options {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 16px;
+  gap: 6px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--editor-line);
+  background: var(--editor-background);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.editor-tool-options > * { flex-shrink: 0; }
+.editor-tool-options h2 { margin-right: auto; font-size: 13px; font-weight: 600; }
+.editor-tool-options > button { height: 29px; gap: 5px; padding: 0 9px; }
+.editor-preview {
+  @apply relative flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-hidden p-3 md:p-5 lg:p-7;
+}
+.editor-preview canvas[aria-label="图片"] {
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #0000000c, 0 2px 6px #00000010, 0 8px 25px #1213200d;
+}
+.editor-status {
+  @apply flex min-h-7 shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap px-3 text-[11px] tabular-nums;
+  color: var(--editor-secondary);
+  border-top: 1px solid var(--editor-line);
+  background: var(--editor-background);
+}
+.editor-status > span + span::before { content: '·'; margin-right: 8px; }
+
+/* The inspector's segmented switch stays in place as settings scroll. */
+.editor-dock {
+  display: flex;
+  width: min(var(--editor-dock-width), 42vw);
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-left: 1px solid var(--editor-line);
+  background: var(--editor-background);
+}
+.editor-dock-tabs, .editor-view-modes {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 2px;
+  background: #e7e7eb;
+  border-radius: 8px;
+}
+.editor-dock-tabs { margin: 10px 13px; }
+.editor-dock-tabs button, .editor-view-modes button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 6px;
+  padding: 0 8px;
+  height: 26px;
+  font-size: 12px;
+  color: #4f5056;
+}
+.editor-dock-tabs button { flex: 1; height: 28px; padding: 0; }
+.editor-dock-tabs button[aria-pressed="true"], .editor-view-modes button[aria-pressed="true"] {
+  box-shadow: 0 1px 3px #0002, 0 0 0 0.5px #0000000d;
+  background-color: white;
+  color: #18181b;
+  font-weight: 500;
+}
+.editor-dock-tabs button[aria-pressed="true"] svg { color: var(--editor-active); }
+.editor-dock-tabs button:disabled { opacity: .45; }
+.editor-panel {
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 15px 16px;
+  border-top: 1px solid var(--editor-line);
+}
+.editor-panel-footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--editor-line);
+  padding: 13px 16px;
+  background: #fbfbfc;
+}
+.editor-panel-footer [role="status"]:not(:last-child) { margin-bottom: 10px; }
+.editor-panel .setting-select { height: 34px; background-color: #fff; }
+.editor-panel fieldset { min-width: 0; }
+.editor-panel .grid-cols-4 > button { padding-inline: 4px; min-width: 0; }
+.editor-panel input[type="range"] { accent-color: hsl(var(--primary)); }
+.editor-controls > section + section {
+  border-top: 1px solid var(--editor-line);
+  padding-top: 17px;
+  margin-top: 19px;
+}
+.editor-controls h3, .editor-versions h3, .editor-history h3 {
+  font-size: 13px;
+  color: #242426;
+  font-weight: 600;
+  margin-bottom: 13px;
+}
+.editor-control { font-size: 12px; line-height: 18px; }
+.editor-control + .editor-control { margin-top: 12px; }
+.editor-control > [data-orientation] { margin-top: 2px; }
+.editor-dimensions {
+  background: white;
+  border: 1px solid var(--editor-line);
+  border-radius: 9px;
+}
+.editor-dimensions button {
+  display: flex;
+  width: 100%;
+  padding: 10px 12px;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+}
+.editor-dimensions button:first-child { border-radius: 9px 9px 0 0; }
+.editor-dimensions button:last-child { border-top: 1px solid var(--editor-line); border-radius: 0 0 9px 9px; }
+.editor-dimensions button:not(:disabled):hover { background: #00000008; }
+.editor-versions button, .editor-history button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.editor-versions button:hover:not(:disabled), .editor-history button:hover:not(:disabled) { background: #00000008; }
+.editor-versions button[aria-pressed="true"], .editor-history button[aria-current="step"] {
+  color: var(--editor-active);
+  background: var(--editor-selected);
+  font-weight: 500;
+}
+.editor-layer-stack > section > div:first-child > button { flex: 1; padding-inline: 5px; gap: 4px; }
+.editor-layer-stack > section > div:last-child {
+  max-height: min(35vh, 360px);
+  overflow-y: auto;
+}
+
+@media (max-width: 1039px) {
+  .editor-tools { flex-basis: 124px; padding-inline: 8px; }
+  .editor-tools button { gap: 8px; padding-inline: 9px; }
+  .editor-titlebar { grid-template-columns: 1fr clamp(120px, 100vw - 620px, 34vw) 1fr; }
+  .editor-titlebar .editor-back { width: 32px; padding: 0; }
+  .editor-back span { display: none; }
+  .editor-navigation { gap: 6px; }
+  .editor-history-actions::before { margin-right: 4px; }
+  .design-copy span { display: none; }
+}
+@media (max-width: 919px) {
+  .editor-tools { flex-basis: 66px; padding: 10px 6px; }
+  .editor-tools button {
+    height: 46px;
+    padding: 0;
+    justify-content: center;
+    flex-direction: column;
+    font-size: 11px;
+    gap: 3px;
+  }
+  .editor-tool-group + .editor-tool-group { margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--editor-line); }
+  .editor-tool-long, .editor-tool-heading { display: none; }
+  .editor-tool-short { display: inline; }
+}
+@media (max-width: 767px) {
+  .editor-workspace, .editor-document { flex-direction: column; }
+  .editor-tools {
+    display: grid;
+    grid-template-columns: 3fr 2fr 2fr;
+    border-right: 0;
+    border-bottom: 1px solid var(--editor-line);
+    flex-basis: auto;
+    padding: 5px;
+  }
+  .editor-tool-group { display: flex; }
+  .editor-tool-group + .editor-tool-group { margin: 0 0 0 3px; padding: 0 0 0 3px; border-top: 0; border-left: 1px solid var(--editor-line); }
+  .editor-tools button { flex: 1; margin: 0; height: 42px; gap: 1px; }
+  .editor-stage { flex: 0 0 calc(48% + 16px); }
+  .editor-tool-options { min-height: 40px; padding-block: 5px; }
+  .editor-status { min-height: 22px; }
+  .editor-dock {
+    width: 100%;
+    flex: 1;
+    border-left: 0;
+    border-top: 1px solid var(--editor-line);
+    overflow-y: auto;
+  }
+  .editor-dock-tabs { margin: 6px 12px; }
+  .editor-panel { padding-block: 12px; }
+  .editor-panel-footer { padding: 9px 16px; }
+  .editor-document-expanded .editor-stage { flex: 1; }
+  .editor-document-expanded .editor-dock { display: none; }
+}
+@media (max-width: 710px) {
+  .editor-titlebar { grid-template-columns: auto 1fr; min-height: 46px; padding: 5px 0; row-gap: 5px; }
+  .editor-title { padding-right: 10px; }
+  .editor-actions { grid-column: 1 / -1; padding: 0 9px; }
+  .editor-actions:empty { display: none; }
+  .editor-actions button { padding: 0 9px; gap: 4px; }
+  .editor-actions select { padding: 0 4px; }
+  .editor-history-actions button { width: 28px; }
+  .editor-panel, .editor-panel-footer { flex: 0 0 auto; overflow: visible; }
+}
+@media (max-width: 379px) {
+  .design-workbench .editor-navigation { gap: 3px; }
+  .design-workbench .editor-title-detail { display: none; }
+  .design-workbench .editor-titlebar { column-gap: 4px; }
+  .design-workbench .editor-history-actions::before { margin-right: 0; }
+}
+@media (max-height: 580px) {
+  .editor-dock { overflow-y: auto; }
+  .editor-panel, .editor-panel-footer { flex: 0 0 auto; overflow: visible; }
+}
+@container (max-width: 472px) {
+  .editor-tool-options { padding-inline: 8px; gap: 4px; }
+  .editor-tool-options h2 { font-size: 12px; }
+  .editor-tool-options > button { padding-inline: 6px; gap: 3px; }
+  .editor-tool-options:has(> :nth-child(5)) h2 { display: none; }
+}
+@container (max-width: 385px) {
+  .editor-tool-options:has(> :nth-child(4)) h2 { display: none; }
+  .editor-tool-options > button { padding-inline: 5px; }
+}

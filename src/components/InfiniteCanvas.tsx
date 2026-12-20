@@ -1,144 +1,274 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Focus, Hand, Minus, MousePointer2, Pencil, Plus, Scan, Trash2 } from 'lucide-react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { artworkThumbnail, type ThumbnailEdge } from '@/lib/artwork-url'
+import { canvasWindow, designCaptionHeight, moveGroup, nodeHeight, visibleCard, zoomAt, type CanvasWindow, type DragGroup, type Point, type Viewport } from '@/lib/canvas-viewport'
+import photos from '@/assets/canvas-photos.svg'
+import { ArrowDownToLine, Copy, Focus, Hand, Keyboard, Layers3, LoaderCircle, Minus, MousePointer2, Pencil, Plus, Scan, Sparkles, TextCursorInput, Trash2 } from 'lucide-react'
 import { Button } from './ui/button'
+import { DesignThumbnail } from './DesignThumbnail'
 import type { Artwork } from '@/types'
+import type { ArtworkGroup } from '@/lib/canvas-groups'
+import type { DesignSummary } from '@/lib/design'
 
-export type CanvasImage = Artwork
-type Viewport = { x: number; y: number; zoom: number }
-type Point = { x: number; y: number }
+export type CanvasImage = Artwork & { kind?: 'artwork' }
+export type CanvasDesign = DesignSummary & { id: string; kind: 'design' }
+export type CanvasItem = CanvasImage | CanvasDesign
 type Tool = 'select' | 'hand'
 type Interaction =
   | { type: 'pan'; sx: number; sy: number; x: number; y: number }
   | { type: 'marquee'; sx: number; sy: number; cx: number; cy: number }
-  | { type: 'nodes'; sx: number; sy: number; origins: Record<string, Point> }
+  | { type: 'nodes'; sx: number; sy: number; group: DragGroup; x: number; y: number }
   | { type: 'pinch'; distance: number; zoom: number; focusX: number; focusY: number }
 
 type Props = {
-  items: CanvasImage[]
+  active?: boolean
+  items: CanvasItem[]
+  groups: ArtworkGroup[]
   selectedIds: string[]
-  focusArtwork?: { id: string; sequence: number }
+  focusArtworks?: { ids: string[]; fit?: boolean }
   onSelect(ids: string[]): void
-  onMove(updates: Array<{ id: string; x: number; y: number }>): void
   onMoveEnd(updates: Array<{ id: string; x: number; y: number }>): void
-  onEdit(item: CanvasImage): void
-  onDelete(item: CanvasImage): void
+  onEdit(item: CanvasItem): void
+  onDelete(item: CanvasItem): void
+  onDuplicateDesign(item: CanvasDesign): void
+  onRenameDesign(item: CanvasDesign): void
+  showGrid: boolean
+  previewsPaused?: boolean
+  importing: boolean
+  onImport(files: File[], point: Point): void
   onUpload(): void
+  onGenerate(): void
+  onHelp(): void
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
-const nodeHeight = (item: CanvasImage) => item.width + 72
+const initialView: Viewport = { x: 120, y: 90, zoom: 1 }
+type Scene = {
+  view: Viewport
+  range?: CanvasWindow
+  drag?: Point
+  marquee?: { left: number; top: number; width: number; height: number }
+}
 
-export function InfiniteCanvas({ items, selectedIds, focusArtwork, onSelect, onMove, onMoveEnd, onEdit, onDelete, onUpload }: Props) {
+const CanvasCard = memo(function CanvasCard({ item, selected, group, edge, origin, previewsPaused }: {
+  item: CanvasItem; selected: boolean; group?: string; edge: ThumbnailEdge; origin?: Point; previewsPaused?: boolean
+}) {
+  const compact = edge === 96
+  const position = origin ?? item
+  const ring = selected ? 'ring-2 ring-[#007aff]' : 'ring-1 ring-black/5 hover:ring-black/10'
+  const detail = compact ? '' : selected ? 'shadow-[0_6px_16px_rgba(0,109,222,.17)]' : 'shadow-[0_3px_12px_rgba(34,39,50,.10)]'
+  const design = item.kind === 'design'
+  const caption = design ? item.name : item.prompt
+  return <article data-artwork={design ? undefined : item.id} data-design={design ? item.id : undefined}
+    data-revision={design ? item.revision : undefined} aria-label={design ? '设计稿「' + item.name + '」' : compact ? item.prompt : undefined}
+    className={`absolute select-none overflow-hidden rounded-xl bg-white ${ring} ${detail}`}
+    style={{ left: position.x, top: position.y, width: item.width, transform: origin ? 'var(--drag-offset)' : undefined }}>
+    {design
+      ? <DesignThumbnail designId={item.designId} revision={item.revision} paused={previewsPaused} compact={compact}
+          className="checkerboard grid w-full grid-cols-1 grid-rows-1 place-items-center text-muted-foreground" style={{ height: item.height }} />
+      : <img src={artworkThumbnail(item.src, edge)} draggable={false} decoding="async" className="block aspect-square w-full bg-[#f2f3f5] object-contain" />}
+    {!compact && <div className={`flex gap-2 border-t border-slate-100 bg-white px-3 ${design ? 'items-center' : 'items-start py-2.5'}`}
+      style={design ? { height: designCaptionHeight } : undefined}>
+      {design && <span title="设计稿" className="grid size-6 shrink-0 place-items-center rounded-lg bg-[#eaf3ff] text-[#006bd6]">
+        <Layers3 className="size-4" />
+      </span>}
+      <p title={caption} className={`min-w-0 flex-1 leading-5 ${design ? 'truncate text-sm font-semibold' : 'line-clamp-2 text-[13px] font-medium text-[#44444b]'}`}>{caption}</p>
+      {group && <span className="max-w-[40%] truncate rounded bg-blue-50 px-1.5 text-[10px] leading-5 text-blue-700" title={group}>{group}</span>}
+    </div>}
+  </article>
+})
+
+// The camera and drag transform live above this memo boundary. Crossing the
+// overscan margin updates the children without recreating unaffected cards.
+const CanvasList = memo(function CanvasList({ items, range, selected, groups, previewsPaused }: {
+  items: CanvasItem[]; range: CanvasWindow; selected: Set<string>; groups: ArtworkGroup[]; previewsPaused?: boolean
+}) {
+  const names = useMemo(() => new Map(groups.map(group => [group.id, group.name])), [groups])
+  const visible = useMemo(() => items.filter(item => visibleCard(item, range)), [items, range])
+  return <>{visible.map(item => <CanvasCard key={item.id} item={item} edge={range.edge} previewsPaused={previewsPaused}
+    selected={selected.has(item.id)} group={item.groupId ? names.get(item.groupId) : undefined}
+    origin={range.group?.origins.get(item.id)} />)}</>
+})
+
+export function InfiniteCanvas({ active = true, items, groups, selectedIds, focusArtworks, onSelect, onMoveEnd, onEdit, onDelete,
+  onDuplicateDesign, onRenameDesign, onUpload, onImport, showGrid, onGenerate, onHelp, importing, previewsPaused }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const interaction = useRef<Interaction>()
   const touches = useRef(new Map<number, Point>())
   const spacePressed = useRef(false)
-  const [view, setView] = useState<Viewport>({ x: 120, y: 90, zoom: 1 })
-  const viewRef = useRef(view)
+  const [{ view, range, drag, marquee }, setScene] = useState<Scene>({ view: initialView })
+  const viewRef = useRef(initialView)
+  const frame = useRef<number>()
+  const size = useRef({ width: 0, height: 0 })
+  const selected = useMemo(() => new Set(selectedIds), [selectedIds])
+  const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items])
   const itemsRef = useRef(items)
   const initialFrame = useRef(false)
+  const handledFocus = useRef<Props['focusArtworks']>()
   const [tool, setTool] = useState<Tool>('select')
+  const [dragOver, setDragOver] = useState(false)
   const [panning, setPanning] = useState(false)
   const [, forceCursor] = useState(0)
-  const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number }>()
-  const [imageMenu, setImageMenu] = useState<{ item: CanvasImage; x: number; y: number }>()
-  useEffect(() => { viewRef.current = view }, [view])
+  const [cardMenu, setCardMenu] = useState<{ id: string; x: number; y: number }>()
+  const menuItem = cardMenu && byId.get(cardMenu.id)
 
-  const frameBounds = useCallback((targets: CanvasImage[], maxZoom = 1.35) => {
+  // Capture a coherent snapshot at most once per display frame, regardless of
+  // how many input events arrived. Pointer-up also flushes the final position.
+  const paint = useCallback(() => {
+    if (frame.current !== undefined) cancelAnimationFrame(frame.current)
+    frame.current = undefined
+    const camera = viewRef.current
+    const dimensions = size.current
+    const active = interaction.current
+    const offset = active?.type === 'nodes' ? { group: active.group, x: active.x, y: active.y } : undefined
+    const selection = active?.type === 'marquee' ? {
+      left: Math.min(active.sx, active.cx), top: Math.min(active.sy, active.cy),
+      width: Math.abs(active.cx - active.sx), height: Math.abs(active.cy - active.sy)
+    } : undefined
+    setScene(previous => ({
+      view: camera, range: canvasWindow(previous.range, camera, dimensions, offset), drag: offset, marquee: selection
+    }))
+  }, [])
+  const schedulePaint = useCallback(() => {
+    frame.current ??= requestAnimationFrame(paint)
+  }, [paint])
+  const setView = useCallback((value: Viewport | ((current: Viewport) => Viewport)) => {
+    // Update synchronously so high-frequency wheel and pinch deltas accumulate.
+    viewRef.current = typeof value === 'function' ? value(viewRef.current) : value
+    schedulePaint()
+  }, [schedulePaint])
+
+  const frameBounds = useCallback((targets: CanvasItem[], maxZoom = 1.35) => {
     const rect = host.current?.getBoundingClientRect(); if (!rect || !targets.length) return
-    const minX = Math.min(...targets.map(i => i.x)); const minY = Math.min(...targets.map(i => i.y))
-    const maxX = Math.max(...targets.map(i => i.x + i.width)); const maxY = Math.max(...targets.map(i => i.y + nodeHeight(i)))
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (const item of targets) {
+      minX = Math.min(minX, item.x)
+      minY = Math.min(minY, item.y)
+      maxX = Math.max(maxX, item.x + item.width)
+      maxY = Math.max(maxY, item.y + nodeHeight(item))
+    }
     const contentW = Math.max(1, maxX - minX); const contentH = Math.max(1, maxY - minY)
     const marginX = clamp(rect.width * .14, 24, 160)
     const marginY = clamp(rect.height * .23, 54, 160)
     const zoom = clamp(Math.min((rect.width - marginX) / contentW, (rect.height - marginY) / contentH), .05, maxZoom)
     setView({ x: (rect.width - contentW * zoom) / 2 - minX * zoom, y: (rect.height - contentH * zoom) / 2 - minY * zoom, zoom })
-  }, [])
+  }, [setView])
   const fitAll = useCallback(() => {
     if (!items.length) { const rect = host.current?.getBoundingClientRect(); if (rect) setView({ x: rect.width / 2, y: rect.height / 2, zoom: 1 }); return }
     frameBounds(items)
-  }, [items, frameBounds])
+  }, [items, frameBounds, setView])
   const fitSelection = useCallback(() => {
-    const selected = items.filter(item => selectedIds.includes(item.id))
-    if (selected.length) frameBounds(selected, 2)
-  }, [items, selectedIds, frameBounds])
+    const targets = items.filter(item => selected.has(item.id))
+    if (targets.length) frameBounds(targets, 2)
+  }, [items, selected, frameBounds])
 
-  useEffect(() => {
-    if (!focusArtwork) return
-    const item = items.find(candidate => candidate.id === focusArtwork.id)
+  useLayoutEffect(() => {
+    itemsRef.current = items
+    if (!initialFrame.current && items.length) {
+      initialFrame.current = true
+      if (items.length === 1 || window.innerWidth < 768 || items.some(item => item.kind === 'design')) frameBounds(items)
+    }
+    // A sidebar jump can arrive before the canvas has loaded. Consume each
+    // focus request once so a subsequent drag or MCP edit never recenters it.
+    if (!focusArtworks || handledFocus.current === focusArtworks) return
+    const item = byId.get(focusArtworks.ids[0])
     const rect = host.current?.getBoundingClientRect()
     if (!item || !rect) return
+    handledFocus.current = focusArtworks
+    if (focusArtworks.fit) {
+      const ids = new Set(focusArtworks.ids)
+      frameBounds(items.filter(item => ids.has(item.id)))
+      return
+    }
     setView(current => ({
       ...current,
       x: rect.width / 2 - (item.x + item.width / 2) * current.zoom,
       y: rect.height / 2 - (item.y + nodeHeight(item) / 2) * current.zoom
     }))
-  }, [focusArtwork?.sequence])
+  }, [items, byId, focusArtworks, frameBounds, setView])
 
-  useEffect(() => {
-    itemsRef.current = items
-    if (!initialFrame.current && items.length) {
-      initialFrame.current = true
-      if (items.length === 1 || window.innerWidth < 768) frameBounds(items)
-    }
-  }, [items, frameBounds])
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = host.current
     if (!node) return
     let previousWidth = node.clientWidth
     let previousHeight = node.clientHeight
+    size.current = { width: previousWidth, height: previousHeight }
+    paint()
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
       const dx = width - previousWidth, dy = height - previousHeight
+      size.current = { width, height }
       previousWidth = width
       previousHeight = height
       if (!dx && !dy) return
-      setImageMenu(undefined)
+      setCardMenu(undefined)
       if (window.innerWidth < 768 && itemsRef.current.length) frameBounds(itemsRef.current)
       else setView(current => ({ ...current, x: current.x + dx / 2, y: current.y + dy / 2 }))
     })
     observer.observe(node)
-    return () => observer.disconnect()
-  }, [frameBounds])
+    return () => {
+      observer.disconnect()
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current)
+      frame.current = undefined
+    }
+  }, [frameBounds, paint, setView])
+
+  const zoomAtCenter = useCallback((factor: number) => {
+    const { width, height } = size.current
+    setView(v => zoomAt(v, factor, width / 2, height / 2))
+  }, [setView])
+  const cancelInteraction = useCallback(() => {
+    touches.current.clear()
+    interaction.current = undefined
+    spacePressed.current = false
+    setPanning(false)
+    paint()
+  }, [paint])
   useEffect(() => {
+    if (!active) {
+      cancelInteraction()
+      setCardMenu(undefined)
+      return
+    }
     const editable = (target: EventTarget | null) => target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable)
     const down = (event: KeyboardEvent) => {
-      if (editable(event.target)) return
-      if (event.code === 'Space') { event.preventDefault(); spacePressed.current = true; forceCursor(value => value + 1) }
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || editable(event.target)) return
+      if (event.code === 'Space' && event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible')) return
+      if (event.code === 'Space') { event.preventDefault(); if (event.repeat) return; spacePressed.current = true; forceCursor(value => value + 1) }
       if (event.key.toLowerCase() === 'v') setTool('select')
       if (event.key.toLowerCase() === 'h') setTool('hand')
-      if (event.key === 'Escape') { onSelect([]); setImageMenu(undefined) }
+      if (event.key === 'Escape') { cancelInteraction(); onSelect([]); setCardMenu(undefined) }
       if (event.key === '1' && !event.shiftKey) setView(v => ({ ...v, zoom: 1 }))
-      if ((event.key === '1' && event.shiftKey) || event.key === '0') fitAll()
-      if (event.key === '2' && event.shiftKey) fitSelection()
+      if ((event.code === 'Digit1' && event.shiftKey) || event.key === '0') fitAll()
+      if (event.code === 'Digit2' && event.shiftKey) fitSelection()
       if (event.key === '=' || event.key === '+') zoomAtCenter(1.25)
       if (event.key === '-') zoomAtCenter(.8)
     }
     const up = (event: KeyboardEvent) => { if (event.code === 'Space') { spacePressed.current = false; forceCursor(value => value + 1) } }
-    window.addEventListener('keydown', down); window.addEventListener('keyup', up)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
-  })
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [active, fitAll, fitSelection, onSelect, setView, zoomAtCenter, cancelInteraction])
 
-  const zoomAtCenter = (factor: number) => {
-    const rect = host.current?.getBoundingClientRect(); if (!rect) return
-    setView(v => { const next = clamp(v.zoom * factor, .05, 4); const cx = rect.width / 2; const cy = rect.height / 2; return { x: cx - (cx - v.x) * next / v.zoom, y: cy - (cy - v.y) * next / v.zoom, zoom: next } })
-  }
   useEffect(() => {
     const node = host.current; if (!node) return
     const wheel = (event: WheelEvent) => {
       event.preventDefault()
-      const rect = node.getBoundingClientRect(); const current = viewRef.current
       if (event.ctrlKey || event.metaKey) {
-        const next = clamp(current.zoom * Math.exp(-event.deltaY * .006), .05, 4)
-        const px = event.clientX - rect.left; const py = event.clientY - rect.top
-        setView({ x: px - (px - current.x) * next / current.zoom, y: py - (py - current.y) * next / current.zoom, zoom: next })
+        const rect = node.getBoundingClientRect()
+        setView(zoomAt(viewRef.current, Math.exp(-event.deltaY * .006), event.clientX - rect.left, event.clientY - rect.top))
       } else if (event.shiftKey && !event.deltaX) setView(v => ({ ...v, x: v.x - event.deltaY }))
       else setView(v => ({ ...v, x: v.x - event.deltaX, y: v.y - event.deltaY }))
     }
     node.addEventListener('wheel', wheel, { passive: false })
-    return () => node.removeEventListener('wheel', wheel)
-  }, [])
+    window.addEventListener('blur', cancelInteraction)
+    return () => {
+      node.removeEventListener('wheel', wheel)
+      window.removeEventListener('blur', cancelInteraction)
+    }
+  }, [setView, cancelInteraction])
 
   const pinchPoints = () => {
     const [first, second] = touches.current.values()
@@ -153,14 +283,12 @@ export function InfiniteCanvas({ items, selectedIds, focusArtwork, onSelect, onM
   const beginPinch = () => {
     const points = pinchPoints()
     if (!points) return false
-    const active = interaction.current
-    if (active?.type === 'nodes') onMove(Object.entries(active.origins).map(([id, origin]) => ({ id, ...origin })))
     const current = viewRef.current
     interaction.current = {
       type: 'pinch', distance: points.distance, zoom: current.zoom,
       focusX: (points.x - current.x) / current.zoom, focusY: (points.y - current.y) / current.zoom
     }
-    setMarquee(undefined)
+    schedulePaint()
     setPanning(true)
     return true
   }
@@ -174,7 +302,7 @@ export function InfiniteCanvas({ items, selectedIds, focusArtwork, onSelect, onM
   const beginPan = (event: React.PointerEvent) => {
     event.preventDefault()
     host.current?.setPointerCapture(event.pointerId); setPanning(true)
-    interaction.current = { type: 'pan', sx: event.clientX, sy: event.clientY, x: view.x, y: view.y }
+    interaction.current = { type: 'pan', sx: event.clientX, sy: event.clientY, x: viewRef.current.x, y: viewRef.current.y }
   }
   const startCanvas = (event: React.PointerEvent<HTMLDivElement>) => {
     if (registerTouch(event)) return
@@ -185,9 +313,9 @@ export function InfiniteCanvas({ items, selectedIds, focusArtwork, onSelect, onM
     if (!event.shiftKey) onSelect([])
     event.currentTarget.setPointerCapture(event.pointerId)
     interaction.current = { type: 'marquee', sx, sy, cx: sx, cy: sy }
-    setMarquee({ left: sx, top: sy, width: 0, height: 0 })
+    schedulePaint()
   }
-  const startNode = (event: React.PointerEvent, item: CanvasImage) => {
+  const startNode = (event: React.PointerEvent, item: CanvasItem, card: HTMLElement) => {
     if (event.pointerType === 'touch') {
       event.stopPropagation()
       if (registerTouch(event)) return
@@ -195,12 +323,21 @@ export function InfiniteCanvas({ items, selectedIds, focusArtwork, onSelect, onM
     if (event.button === 1 || spacePressed.current || tool === 'hand') { event.stopPropagation(); beginPan(event); return }
     if (event.button !== 0) return
     event.stopPropagation()
-    let next = selectedIds
-    if (event.shiftKey) next = selectedIds.includes(item.id) ? selectedIds.filter(id => id !== item.id) : [...selectedIds, item.id]
-    else if (!selectedIds.includes(item.id)) next = [item.id]
-    if (!next.includes(item.id)) { onSelect(next); return }
-    onSelect(next); host.current?.setPointerCapture(event.pointerId)
-    interaction.current = { type: 'nodes', sx: event.clientX, sy: event.clientY, origins: Object.fromEntries(items.filter(candidate => next.includes(candidate.id)).map(candidate => [candidate.id, { x: candidate.x, y: candidate.y }])) }
+    let next = selected
+    if (event.shiftKey) {
+      next = new Set(selected)
+      if (next.has(item.id)) next.delete(item.id)
+      else next.add(item.id)
+    } else if (!selected.has(item.id)) next = new Set([item.id])
+    if (next !== selected) onSelect([...next])
+    if (!next.has(item.id)) return
+    if (event.pointerType !== 'touch') card.setPointerCapture(event.pointerId)
+    const origins = new Map<string, Point>()
+    for (const id of next) {
+      const origin = byId.get(id)
+      if (origin) origins.set(id, { x: origin.x, y: origin.y })
+    }
+    interaction.current = { type: 'nodes', sx: event.clientX, sy: event.clientY, group: { anchor: item.id, origins }, x: 0, y: 0 }
   }
   const move = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'touch') {
@@ -216,11 +353,16 @@ export function InfiniteCanvas({ items, selectedIds, focusArtwork, onSelect, onM
       return
     }
     if (active.type === 'pan') setView(v => ({ ...v, x: active.x + event.clientX - active.sx, y: active.y + event.clientY - active.sy }))
-    if (active.type === 'nodes') onMove(Object.entries(active.origins).map(([id, origin]) => ({ id, x: origin.x + (event.clientX - active.sx) / view.zoom, y: origin.y + (event.clientY - active.sy) / view.zoom })))
+    if (active.type === 'nodes') {
+      active.x = (event.clientX - active.sx) / viewRef.current.zoom
+      active.y = (event.clientY - active.sy) / viewRef.current.zoom
+      schedulePaint()
+    }
     if (active.type === 'marquee') {
-      const rect = host.current!.getBoundingClientRect(); const cx = event.clientX - rect.left; const cy = event.clientY - rect.top
-      active.cx = cx; active.cy = cy
-      setMarquee({ left: Math.min(active.sx, cx), top: Math.min(active.sy, cy), width: Math.abs(cx - active.sx), height: Math.abs(cy - active.sy) })
+      const rect = host.current!.getBoundingClientRect()
+      active.cx = event.clientX - rect.left
+      active.cy = event.clientY - rect.top
+      schedulePaint()
     }
   }
   const end = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -235,63 +377,122 @@ export function InfiniteCanvas({ items, selectedIds, focusArtwork, onSelect, onM
         return
       }
     }
-    if (active?.type === 'nodes') {
-      const dx = event.clientX - active.sx, dy = event.clientY - active.sy
-      if (event.type === 'pointercancel' || (!dx && !dy)) onMove(Object.entries(active.origins).map(([id, origin]) => ({ id, ...origin })))
-      else onMoveEnd(Object.entries(active.origins).map(([id, origin]) => ({ id, x: origin.x + dx / view.zoom, y: origin.y + dy / view.zoom })))
+    if (!active) return
+    const current = viewRef.current
+    if (active.type === 'nodes' && event.type !== 'pointercancel') {
+      const dx = (event.clientX - active.sx) / current.zoom
+      const dy = (event.clientY - active.sy) / current.zoom
+      if (dx || dy) onMoveEnd(moveGroup(active.group, dx, dy))
     }
-    if (active?.type === 'marquee') {
-      const left = (Math.min(active.sx, active.cx) - view.x) / view.zoom; const top = (Math.min(active.sy, active.cy) - view.y) / view.zoom
-      const right = (Math.max(active.sx, active.cx) - view.x) / view.zoom; const bottom = (Math.max(active.sy, active.cy) - view.y) / view.zoom
-      const hit = items.filter(item => item.x < right && item.x + item.width > left && item.y < bottom && item.y + nodeHeight(item) > top).map(item => item.id)
+    if (active.type === 'marquee' && event.type !== 'pointercancel') {
+      const rect = host.current!.getBoundingClientRect()
+      const cx = event.clientX - rect.left, cy = event.clientY - rect.top
+      const left = (Math.min(active.sx, cx) - current.x) / current.zoom
+      const top = (Math.min(active.sy, cy) - current.y) / current.zoom
+      const right = (Math.max(active.sx, cx) - current.x) / current.zoom
+      const bottom = (Math.max(active.sy, cy) - current.y) / current.zoom
+      const hit = items.filter(item => item.x < right && item.x + item.width > left && item.y < bottom && item.y + nodeHeight(item, range?.edge === 96) > top).map(item => item.id)
       onSelect(event.shiftKey ? Array.from(new Set([...selectedIds, ...hit])) : hit)
     }
-    interaction.current = undefined; setPanning(false); setMarquee(undefined)
+    interaction.current = undefined
+    setPanning(false)
+    paint()
   }
   const cursor = panning ? 'cursor-grabbing' : spacePressed.current || tool === 'hand' ? 'cursor-grab' : 'cursor-default'
 
-  const openImageMenu = (event: React.MouseEvent, item: CanvasImage) => {
+  const openCardMenu = (event: React.MouseEvent, item: CanvasItem) => {
     event.preventDefault()
     event.stopPropagation()
     const rect = host.current?.getBoundingClientRect()
     if (!rect) return
     onSelect([item.id])
-    setImageMenu({
-      item,
-      x: Math.max(0, Math.min(event.clientX - rect.left, rect.width - 176)),
-      y: Math.max(0, Math.min(event.clientY - rect.top, rect.height - 88))
+    setCardMenu({
+      id: item.id,
+      x: Math.max(0, Math.min(event.clientX - rect.left, rect.width - 214)),
+      y: Math.max(0, Math.min(event.clientY - rect.top, rect.height - (item.kind === 'design' ? 166 : 92)))
     })
   }
 
-  return <div ref={host} tabIndex={0} onPointerDown={startCanvas} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onContextMenu={event => event.preventDefault()} className={`relative h-full w-full touch-none overflow-hidden bg-[#f8f9fc] outline-none ${cursor}`} style={{ backgroundImage: 'radial-gradient(circle, #cfd3dc 1px, transparent 1.25px)', backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.zoom}px ${24 * view.zoom}px` }}>
-    <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_35%,rgba(240,242,247,.38)_100%)]" />
-    <div className="absolute left-0 top-0 will-change-transform" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`, transformOrigin: '0 0' }}>
-      {items.map(item => <article key={item.id} onPointerDown={event => startNode(event, item)} onContextMenu={event => openImageMenu(event, item)} onDoubleClick={event => { event.stopPropagation(); onEdit(item) }} className={`absolute select-none overflow-hidden rounded-2xl bg-white shadow-[0_12px_40px_rgba(21,28,45,.12)] transition-[box-shadow] ${tool === 'hand' || spacePressed.current ? 'cursor-grab' : 'cursor-move'} ${selectedIds.includes(item.id) ? 'ring-[3px] ring-violet-500 shadow-[0_18px_55px_rgba(124,58,237,.2)]' : 'ring-1 ring-black/5 hover:ring-black/10'}`} style={{ left: item.x, top: item.y, width: item.width }}>
-        <div className="flex aspect-square items-center justify-center bg-[#f1f2f6]"><img src={item.src} draggable={false} className="h-full w-full object-contain" /></div>
-        <div className="border-t border-slate-100 bg-white px-4 py-3"><p className="line-clamp-2 text-xs leading-5 text-slate-500">{item.prompt}</p></div>
-      </article>)}
+  const cardAt = (event: React.SyntheticEvent) => {
+    const card = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-artwork],[data-design]') : null
+    const item = card && byId.get(card.dataset.design ?? card.dataset.artwork!)
+    return card && item && { card, item }
+  }
+  const worldStyle = {
+    transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`, transformOrigin: '0 0',
+    '--drag-offset': drag ? `translate(${drag.x}px, ${drag.y}px)` : undefined
+  } as CSSProperties
+  const grid = 24 * view.zoom * Math.max(1, 2 ** Math.ceil(Math.log2(.5 / view.zoom)))
+
+  return <div ref={host} tabIndex={0} aria-label="创作画布"
+    onDragOver={event => {
+      if (!event.dataTransfer.types.includes('Files')) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = active && !importing ? 'copy' : 'none'
+      if (active && !importing) setDragOver(true)
+    }}
+    onDragLeave={event => {
+      if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragOver(false)
+    }}
+    onDrop={event => {
+      event.preventDefault()
+      setDragOver(false)
+      if (!active || importing) return
+      const rect = event.currentTarget.getBoundingClientRect()
+      const camera = viewRef.current
+      onImport(Array.from(event.dataTransfer.files), {
+        x: (event.clientX - rect.left - camera.x) / camera.zoom, y: (event.clientY - rect.top - camera.y) / camera.zoom
+      })
+    }}
+    onPointerDown={startCanvas} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onContextMenu={event => event.preventDefault()} className={`relative h-full w-full touch-none overflow-hidden bg-[#f9fafb] outline-none ${cursor}`}>
+    {/* Pan a single tiled surface by at most one cell without repainting the whole grid. */}
+    {showGrid && <div className="pointer-events-none absolute will-change-transform" style={{
+      inset: -grid, transform: `translate(${view.x % grid}px, ${view.y % grid}px)`,
+      backgroundImage: 'radial-gradient(circle, #d8dce2 .85px, transparent 1.05px)', backgroundSize: `${grid}px ${grid}px`
+    }} />}
+    {!items.length && <div className="canvas-halo" />}
+    <div className={`absolute left-0 top-0 will-change-transform ${tool === 'hand' || spacePressed.current ? 'cursor-grab' : 'cursor-move'}`} style={worldStyle}
+      onPointerDown={event => { const hit = cardAt(event); if (hit) startNode(event, hit.item, hit.card) }}
+      onDoubleClick={event => { const hit = cardAt(event); if (hit) onEdit(hit.item) }}
+      onContextMenu={event => { const hit = cardAt(event); if (hit) openCardMenu(event, hit.item) }}>
+      {range && <CanvasList items={items} selected={selected} groups={groups} range={range} previewsPaused={previewsPaused} />}
     </div>
-    {imageMenu && <div className="absolute inset-0 z-40" onPointerDown={event => { event.stopPropagation(); setImageMenu(undefined) }}>
-      <div className="absolute w-40 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/15" style={{ left: imageMenu.x, top: imageMenu.y }} onPointerDown={event => event.stopPropagation()}>
-        <button onClick={() => { onSelect([imageMenu.item.id]); onEdit(imageMenu.item); setImageMenu(undefined) }} className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs text-slate-700 hover:bg-violet-50 hover:text-violet-700"><Pencil className="h-3.5 w-3.5 text-slate-400" />编辑</button>
-        <button onClick={() => { onSelect([imageMenu.item.id]); onDelete(imageMenu.item); setImageMenu(undefined) }} className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" />删除</button>
+    {cardMenu && menuItem && <div className="absolute inset-0 z-40" onPointerDown={event => { event.stopPropagation(); setCardMenu(undefined) }}>
+      <div className="command-list" style={{ left: cardMenu.x, top: cardMenu.y }} onPointerDown={event => event.stopPropagation()}
+        onClick={() => setCardMenu(undefined)}>
+        <button autoFocus onClick={() => onEdit(menuItem)}><Pencil />{menuItem.kind === 'design' ? '编辑设计稿' : '编辑'}</button>
+        {menuItem.kind === 'design' && <>
+          <button onClick={() => onDuplicateDesign(menuItem)}><Copy />复制设计稿</button>
+          <button onClick={() => onRenameDesign(menuItem)}><TextCursorInput />重命名设计稿</button>
+        </>}
+        <hr />
+        <button className="danger" onClick={() => onDelete(menuItem)}><Trash2 />{menuItem.kind === 'design' ? '删除设计稿' : '删除'}</button>
       </div>
     </div>}
-    {marquee && <div className="pointer-events-none absolute border border-violet-500 bg-violet-500/10" style={marquee} />}
-    {!items.length && <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-3"><div className="pointer-events-auto max-w-sm rounded-3xl border border-slate-200/80 bg-white/90 px-5 py-4 text-center shadow-[0_20px_70px_rgba(31,41,55,.09)] backdrop-blur md:px-10 md:py-9" onPointerDown={event => event.stopPropagation()}><div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 md:mb-5 md:h-14 md:w-14"><Hand className="h-5 w-5 md:h-6 md:w-6" /></div><h2 className="text-base font-semibold text-slate-900 md:text-lg">这是一张无限画布</h2><p className="mt-2 text-xs leading-5 text-slate-500 md:text-sm md:leading-6"><span className="md:hidden">拖动空白处平移，双指捏合或用下方按钮缩放。</span><span className="hidden md:inline">滚动平移，⌘ 滚轮缩放，按住 Space 拖动画布。</span></p><Button variant="outline" className="mt-3 md:mt-5" onClick={onUpload}>上传参考图</Button></div></div>}
-
-    <div className="absolute left-2 top-2 flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-lg md:left-4 md:top-4 md:p-1.5" onPointerDown={event => event.stopPropagation()}>
-      <Button variant={tool === 'select' ? 'secondary' : 'ghost'} size="icon" onClick={() => setTool('select')} title="选择工具 (V)"><MousePointer2 className="h-4 w-4" /></Button>
-      <Button variant={tool === 'hand' ? 'secondary' : 'ghost'} size="icon" onClick={() => setTool('hand')} title="抓手工具 (H)"><Hand className="h-4 w-4" /></Button>
+    {marquee && <div className="pointer-events-none absolute border border-blue-500 bg-blue-500/10" style={marquee} />}
+    {!items.length && <div className="canvas-welcome">
+      <img src={photos} alt="" draggable={false} />
+      <h2>从一张图片开始</h2>
+      <p>拖放图片到画布，或用文字生成新图片</p>
+      <div className="flex items-center gap-3" onPointerDown={event => event.stopPropagation()}>
+        <Button variant="outline" disabled={importing} onClick={onUpload}>{importing ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowDownToLine className="size-4" />}导入图片</Button>
+        <Button onClick={onGenerate}><Sparkles className="size-4" />AI 生图</Button>
+      </div>
+    </div>}
+    <div className="canvas-tools floating-tools" role="group" aria-label="画布工具" onPointerDown={event => event.stopPropagation()}>
+      <button aria-pressed={tool === 'select'} aria-label="选择工具" title="选择工具 (V)" onClick={() => setTool('select')}><MousePointer2 /></button>
+      <button aria-pressed={tool === 'hand'} aria-label="抓手工具" title="抓手工具 (H)" onClick={() => setTool('hand')}><Hand /></button>
+      <div className="bar-divider" />
+      <button title="缩小 (-)" aria-label="缩小" onClick={() => zoomAtCenter(.8)} disabled={view.zoom <= .05}><Minus /></button>
+      <button className="zoom-value" onClick={() => setView(v => ({ ...v, zoom: 1 }))} title="原始比例 (1)">{Math.round(view.zoom * 100)}%</button>
+      <button title="放大 (+)" aria-label="放大" onClick={() => zoomAtCenter(1.25)} disabled={view.zoom >= 4}><Plus /></button>
+      <div className="bar-divider" />
+      <button onClick={fitAll} aria-label="适配全部" title="适配全部 (Shift+1)" disabled={!items.length}><Focus /></button>
+      <button onClick={fitSelection} disabled={!selectedIds.length} aria-label="适配选中" title="适配选中 (Shift+2)"><Scan /></button>
     </div>
-    <div className="absolute bottom-2 right-2 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-lg shadow-slate-300/40 backdrop-blur md:bottom-5 md:right-5 md:p-1.5" onPointerDown={event => event.stopPropagation()}>
-      <Button variant="ghost" size="icon" onClick={() => zoomAtCenter(.8)} title="缩小 (-)"><Minus className="h-4 w-4" /></Button>
-      <button onClick={() => setView(v => ({ ...v, zoom: 1 }))} className="w-14 text-center text-xs font-medium tabular-nums text-slate-600" title="100% (1)">{Math.round(view.zoom * 100)}%</button>
-      <Button variant="ghost" size="icon" onClick={() => zoomAtCenter(1.25)} title="放大 (+)"><Plus className="h-4 w-4" /></Button>
-      <div className="mx-1 h-5 w-px bg-slate-200" />
-      <Button variant="ghost" size="icon" onClick={fitAll} title="适配全部 (Shift+1)"><Focus className="h-4 w-4" /></Button>
-      <Button variant="ghost" size="icon" onClick={fitSelection} disabled={!selectedIds.length} title="适配选中 (Shift+2)"><Scan className="h-4 w-4" /></Button>
-    </div>
-    <div className="pointer-events-none absolute bottom-6 left-4 hidden rounded-lg border border-slate-200 bg-white/85 px-2.5 py-1.5 text-[10px] text-slate-400 shadow-sm xl:block"><span className="font-medium text-slate-500">V</span> 选择 · <span className="font-medium text-slate-500">H / Space</span> 抓手 · <span className="font-medium text-slate-500">Shift</span> 多选 · <span className="font-medium text-slate-500">双击</span> 编辑</div>
+    <button className="canvas-help chrome-icon" aria-label="键盘快捷键" title="键盘快捷键" onPointerDown={event => event.stopPropagation()} onClick={onHelp}>
+      <Keyboard />
+    </button>
+    {dragOver && <div className="canvas-drop" role="status"><span>松开以导入图片</span></div>}
   </div>
 }

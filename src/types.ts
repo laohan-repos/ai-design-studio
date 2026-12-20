@@ -1,4 +1,7 @@
 import type { PosterDocument } from './lib/poster'
+import type { CanvasGroupingChange } from './lib/canvas-groups'
+import type { EditorHistory } from './lib/editor-history'
+import type { DesignSummary } from './lib/design'
 
 export type ModelConfig = {
   id: string
@@ -26,6 +29,7 @@ export type Adjustments = { brightness: number; contrast: number; saturation: nu
 export type Artwork = {
   id: string
   canvasId: string
+  groupId?: string | null
   src: string
   prompt: string
   createdAt: number
@@ -42,6 +46,7 @@ export type ArtworkVersion = {
   createdAt: number
   versionNumber: number
   isCurrent: boolean
+  adjustment?: { sourceVersionId: string; src: string; settings: Adjustments }
 }
 
 export type InfiniteCanvasRecord = {
@@ -50,15 +55,8 @@ export type InfiniteCanvasRecord = {
   createdAt: number
   updatedAt: number
   artworkCount: number
+  designCount?: number
   coverSrc?: string
-}
-
-export type CanvasGeneration = {
-  canvasId: string
-  modelId?: string
-  prompt: string
-  size: string
-  quality: GeneratePayload['quality']
 }
 
 export type GeneratedArtwork = {
@@ -67,15 +65,20 @@ export type GeneratedArtwork = {
 }
 
 export type McpWorkspaceChange =
+  | { type: 'design_candidates_changed'; designId: string }
+  | { type: 'design_changed'; design: DesignSummary; designCount: number; created: boolean }
+  | { type: 'design_deleted'; canvasId: string; designId: string; designCount: number }
   | { type: 'canvas_created'; canvas: InfiniteCanvasRecord }
   | { type: 'canvas_renamed'; canvasId: string; name: string; updatedAt: number }
   | { type: 'canvas_deleted'; canvasId: string; nextCanvasId?: string }
+  | { type: 'canvas_groups_changed'; result: CanvasGroupingChange }
   | { type: 'artwork_created'; result: GeneratedArtwork }
   | { type: 'artwork_moved'; artworkId: string; canvasId: string; x: number; y: number; updatedAt: number }
   | { type: 'artwork_deleted'; artworkId: string; canvasId: string; artworkCount: number; updatedAt: number; coverSrc?: string }
   | { type: 'artwork_versions_changed'; artworkId: string }
-  | { type: 'artwork_version_applied'; result: { version: ArtworkVersion; canvasId: string; isCover: boolean; updatedAt: number } }
+  | { type: 'artwork_version_applied'; viaHistory?: boolean; viaEdit?: boolean; result: { version: ArtworkVersion; canvasId: string; isCover: boolean; updatedAt: number } }
   | { type: 'poster_updated'; poster: PosterDocument }
+  | { type: 'editor_history_changed'; history: EditorHistory; reason: 'edit' | 'navigate' }
 
 export type McpStatus = { running: boolean; url: string; error?: string }
 

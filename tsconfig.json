@@ -18,5 +18,5 @@
     "baseUrl": ".",
     "paths": { "@/*": ["src/*"] }
   },
-  "include": ["src", "electron", "electron.vite.config.ts"]
+  "include": ["src", "electron", "tests", "electron.vite.config.ts"]
 }
